@@ -166,6 +166,12 @@
     target:
       entity_id: switch.bug_trap
     data: {}
+  - action: select.select_option
+    metadata: {}
+    target:
+      entity_id: select.linuxopenrgb_profile
+    data:
+      option: Lights
   mode: restart
 - id: '1763575398211'
   alias: 'Lighting: Entrance Presence'
@@ -271,7 +277,6 @@
       - living_room
       - bathroom
       - kitchen
-      entity_id: light.cubby
   - action: select.select_option
     metadata: {}
     target:
@@ -283,6 +288,12 @@
     target:
       entity_id: switch.bug_trap
     data: {}
+  - action: select.select_option
+    metadata: {}
+    target:
+      entity_id: select.linuxopenrgb_profile
+    data:
+      option: 'Off'
   mode: single
 - id: '1768974170420'
   alias: 'Lighting: Party Mode'
