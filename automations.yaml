@@ -2409,11 +2409,15 @@
   alias: 'Cleaning: Vacuum After Cooking'
   description: Vacuum + mop the kitchen after extended cooking, once the apartment
     has been empty for 20 min (runs anyway after 2 h). Cancellable from the notification.
+    Triggered by the AI cooking flag (trial since 2026-11-28); flag is reset at the
+    end of every run.
   triggers:
-  - entity_id:
-    - sensor.kitchen_motion_sensor_trigger_last_30m
-    above: 48
-    trigger: numeric_state
+  - trigger: state
+    entity_id: input_boolean.cooking_detected
+    to: 'on'
+    note: 'Trial 2026-11-28: set by automation.kitchen_ai_cooking_check (local Ollama
+      vision on MATT-PC). Was numeric_state sensor.kitchen_motion_sensor_trigger_last_30m
+      above 48. PC offline = no detection = no cleanup (by choice).'
   conditions:
   - condition: state
     entity_id: input_boolean.iphone_sleep_focus_mode
@@ -2455,6 +2459,53 @@
       entity_id: input_boolean.iphone_sleep_focus_mode
       state: 'off'
     then:
+    - alias: 'Havoc check (shadow mode: informs only, never gates)'
+      if:
+      - condition: state
+        entity_id: binary_sensor.matt_pc_online
+        state: 'on'
+      then:
+      - variables:
+          havoc: {}
+      - action: ai_task.generate_data
+        data:
+          entity_id: ai_task.kitchen_vision
+          task_name: kitchen havoc check
+          instructions: 'This is a kitchen camera snapshot taken after someone cooked.
+            Rate how much cleanup the kitchen needs: 0 = spotless, 1 = minor (a few
+            items out), 2 = moderate (visible spills, crumbs, dirty dishes or pans
+            out), 3 = havoc (mess on counters and floor). Judge only what is visible.
+            Give a reason of at most 12 words.'
+          structure:
+            mess_level:
+              selector:
+                number:
+                  min: 0
+                  max: 3
+                  step: 1
+              required: true
+            reason:
+              selector:
+                text: {}
+              required: true
+          attachments:
+          - media_content_id: media-source://camera/camera.main
+            media_content_type: image/jpeg
+        response_variable: havoc
+        continue_on_error: true
+      - if:
+        - condition: template
+          value_template: '{{ havoc.get(''data'') is mapping }}'
+        then:
+        - action: notify.mobile_app_matthews_iphone
+          data:
+            title: 'Kitchen havoc: {{ havoc.data.mess_level | int(0) }}/3'
+            message: '{{ havoc.data.reason }} (trial: rating only, cleanup runs regardless)'
+            data:
+              channel: Vacuum Notifications
+              tag: vacuum_kitchen_havoc
+      note: Trial 2026-11-28. Compare these ratings with reality before letting them
+        gate the clean.
     - alias: 'Set mode: vacuum + mop'
       action: select.select_option
       target:
@@ -2507,6 +2558,9 @@
         entity_id: input_boolean.vacuum_will_auto_clean_kitchen
     - delay:
         minutes: 15
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.cooking_detected
     else:
     - alias: 'Cancelled or asleep: end Live Activity'
       action: notify.mobile_app_matthews_iphone
@@ -2514,6 +2568,9 @@
         message: clear_notification
         data:
           tag: vacuum_kitchen_live
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.cooking_detected
   mode: single
 - id: '1790475726354'
   alias: 'Lighting: Party Palette Changed → Re-randomize'
@@ -3541,3 +3598,135 @@
               seconds: 0
   max_exceeded: silent
   mode: queued
+- id: '1795891541133'
+  alias: 'Kitchen: AI Cooking Check'
+  description: 'Trial (2026-11-28): when the kitchen is occupied, ask the local Ollama
+    vision model (MATT-PC) once a minute whether food is actively being prepared,
+    using camera.main. 2 YES votes turns on input_boolean.cooking_detected, which
+    triggers ''Cleaning: Vacuum After Cooking''. Skips silently when MATT-PC is offline.
+    Last verdict is kept in input_text.cooking_check_last_result.'
+  triggers:
+  - trigger: occupancy.detected
+    target:
+      entity_id: binary_sensor.motion_sensor_occupancy_2
+    id: occupied
+    note: 'No `for:` on purpose: this Matter sensor flaps (~80+ changes/30 min while
+      someone is in the kitchen), so a continuous dwell rarely completes.'
+  - trigger: time
+    at: 04:00:00
+    id: nightly_reset
+    note: Clears a flag left on when the cleanup was skipped (e.g. sleep focus), so
+      detection can run again the next day.
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: nightly_reset
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.cooking_detected
+      - action: counter.reset
+        target:
+          entity_id: counter.cooking_yes_votes
+      - stop: Nightly reset done
+  - alias: Skip if already detected or PC offline (no errors logged)
+    condition: and
+    conditions:
+    - condition: state
+      entity_id: input_boolean.cooking_detected
+      state: 'off'
+    - condition: state
+      entity_id: binary_sensor.matt_pc_online
+      state: 'on'
+  - alias: Give a passer-by time to leave before the first check
+    delay:
+      minutes: 2
+  - action: counter.reset
+    target:
+      entity_id: counter.cooking_yes_votes
+  - alias: Check once a minute, up to 12 times
+    repeat:
+      sequence:
+      - variables:
+          result: {}
+      - action: ai_task.generate_data
+        data:
+          entity_id: ai_task.kitchen_vision
+          task_name: kitchen cooking check
+          instructions: This is a kitchen security camera snapshot. Is someone actively
+            preparing food right now (chopping, handling ingredients, using pans,
+            pots or the stove, assembling a dish)? A person only standing, walking
+            past, getting a drink, or using a phone does NOT count. If no person is
+            visible, cooking is false. Give a reason of at most 10 words.
+          structure:
+            cooking:
+              selector:
+                boolean: {}
+              required: true
+              description: true only if food is actively being prepared
+            reason:
+              selector:
+                text: {}
+              required: true
+              description: at most 10 words
+          attachments:
+          - media_content_id: media-source://camera/camera.main
+            media_content_type: image/jpeg
+        response_variable: result
+        continue_on_error: true
+        note: 'continue_on_error: if the PC goes to sleep mid-session the loop ends
+          quietly via the until-check instead of failing the run.'
+      - variables:
+          cooking: '{{ (result.get(''data'') or {}).get(''cooking'', false) is true
+            }}'
+          reason: '{{ (result.get(''data'') or {}).get(''reason'', ''no response'')
+            }}'
+      - if:
+        - condition: template
+          value_template: '{{ cooking }}'
+        then:
+        - action: counter.increment
+          target:
+            entity_id: counter.cooking_yes_votes
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.cooking_check_last_result
+        data:
+          value: '{{ (((''YES '' if cooking else ''NO '') ~ now().strftime(''%a %H:%M'')
+            ~ '' ('' ~ states(''counter.cooking_yes_votes'') ~ '' votes) - '' ~ reason))[:255]
+            }}'
+      - if:
+        - condition: numeric_state
+          entity_id: counter.cooking_yes_votes
+          below: 2
+        then:
+        - delay:
+            seconds: 60
+      until:
+      - condition: or
+        conditions:
+        - condition: numeric_state
+          entity_id: counter.cooking_yes_votes
+          above: 1
+        - condition: state
+          entity_id: binary_sensor.matt_pc_online
+          state: 'off'
+        - condition: state
+          entity_id: binary_sensor.motion_sensor_occupancy_2
+          state: 'off'
+          for:
+            minutes: 3
+        - condition: template
+          value_template: '{{ repeat.index >= 12 }}'
+  - if:
+    - condition: numeric_state
+      entity_id: counter.cooking_yes_votes
+      above: 1
+    then:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.cooking_detected
+  mode: single
+  max_exceeded: silent
