@@ -3741,3 +3741,44 @@
         entity_id: input_boolean.cooking_detected
   mode: single
   max_exceeded: silent
+- id: '1795928565121'
+  alias: 'Monitors: Follow Desk Presence'
+  description: Turns MATT-PC's monitors off when nobody has been in the desk zone
+    of the bedroom mmWave sensor (binary_sensor.matt_at_desk) for the off delay, and
+    back on when someone returns. The off delay is 5 s for testing; the target is
+    3 min.
+  triggers:
+  - trigger: occupancy.cleared
+    target:
+      entity_id: binary_sensor.matt_at_desk
+    options:
+      for: 00:00:05
+    id: left_desk
+  - trigger: occupancy.detected
+    target:
+      entity_id: binary_sensor.matt_at_desk
+    id: at_desk
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: left_desk
+      - condition: state
+        entity_id: switch.matt_pc_monitors
+        state: 'on'
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.matt_pc_monitors
+    - conditions:
+      - condition: trigger
+        id: at_desk
+      - condition: state
+        entity_id: switch.matt_pc_monitors
+        state: 'off'
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.matt_pc_monitors
+  mode: restart
