@@ -3850,3 +3850,45 @@
     continue_on_error: true
   mode: single
   max_exceeded: silent
+- id: '1796072416733'
+  alias: 'Lights: Turn PC Lights Off When Monitors Switched Off At Night'
+  description: ''
+  triggers:
+  - trigger: switch.turned_on
+    target:
+      entity_id: switch.matt_pc_monitors
+    options:
+      for: 00:00:00
+  - trigger: switch.turned_off
+    target:
+      entity_id: switch.matt_pc_monitors
+    options:
+      for: 00:00:00
+  conditions:
+  - condition: switch.is_on
+    target:
+      entity_id: input_boolean.iphone_sleep_focus_mode
+    options:
+      for: 00:00:00
+  actions:
+  - if:
+    - condition: switch.is_on
+      target:
+        entity_id: switch.matt_pc_monitors
+      options:
+        for: 00:00:00
+    then:
+    - action: select.select_option
+      metadata: {}
+      target:
+        entity_id: select.linuxopenrgb_profile
+      data:
+        option: Lights
+    else:
+    - action: select.select_option
+      metadata: {}
+      target:
+        entity_id: select.linuxopenrgb_profile
+      data:
+        option: Off - Indicated
+  mode: single
