@@ -3762,26 +3762,30 @@
   alias: 'Monitors: Follow Desk Presence'
   description: Turns MATT-PC's monitors off when nobody has been in the desk zone
     of the bedroom mmWave sensor (binary_sensor.matt_at_desk) for the off delay, and
-    back on when someone returns. The off delay is 5 s for testing; the target is
-    3 min.
+    back on when someone returns. Skipped entirely while Guest Mode is on (monitors
+    are toggled manually then). The off delay is 5 s for testing; the target is 3
+    min.
   triggers:
-  - trigger: occupancy.cleared
-    target:
-      entity_id: binary_sensor.matt_at_desk
+  - id: left_desk
     options:
       for:
         hours: 0
         minutes: 2
         seconds: 0
-    id: left_desk
-  - trigger: occupancy.detected
     target:
       entity_id: binary_sensor.matt_at_desk
-    id: at_desk
+    trigger: occupancy.cleared
+  - id: at_desk
     options:
       behavior: each
       for: 00:00:00
-  conditions: []
+    target:
+      entity_id: binary_sensor.matt_at_desk
+    trigger: occupancy.detected
+  conditions:
+  - condition: state
+    entity_id: input_boolean.guest_mode
+    state: 'off'
   actions:
   - choose:
     - conditions:
@@ -3795,11 +3799,11 @@
         target:
           entity_id: switch.matt_pc_monitors
       - action: select.select_option
+        data:
+          option: Off - Indicated
         metadata: {}
         target:
           entity_id: select.linuxopenrgb_profile
-        data:
-          option: Off - Indicated
     - conditions:
       - condition: trigger
         id: at_desk
@@ -3811,11 +3815,11 @@
         target:
           entity_id: switch.matt_pc_monitors
       - action: select.select_option
+        data:
+          option: Lights
         metadata: {}
         target:
           entity_id: select.linuxopenrgb_profile
-        data:
-          option: Lights
   mode: restart
 - id: '1795996933618'
   alias: 'Kitchen: Ollama Integration Watchdog'
