@@ -3694,6 +3694,23 @@
             }}'
           reason: '{{ (result.get(''data'') or {}).get(''reason'', ''no response'')
             }}'
+          failed: '{{ result.get(''data'') is not mapping }}'
+      - alias: Notify if the model did not answer (first check of a session, or first
+          failure after a good check)
+        if:
+        - condition: template
+          value_template: '{{ failed and (repeat.index == 1 or not states(''input_text.cooking_check_last_result'').startswith(''ERR''))
+            }}'
+        then:
+        - action: notify.mobile_app_matthews_iphone
+          data:
+            title: Cooking check failed
+            message: Kitchen vision model didn't answer, so cooking can't be detected.
+              Is Ollama running on MATT-PC? (watchdog retries the integration every
+              15 min)
+            data:
+              channel: Vacuum Notifications
+              tag: cooking_check_failed
       - if:
         - condition: template
           value_template: '{{ cooking }}'
@@ -3705,9 +3722,9 @@
         target:
           entity_id: input_text.cooking_check_last_result
         data:
-          value: '{{ (((''YES '' if cooking else ''NO '') ~ now().strftime(''%a %H:%M'')
-            ~ '' ('' ~ states(''counter.cooking_yes_votes'') ~ '' votes) - '' ~ reason))[:255]
-            }}'
+          value: '{{ (((''ERR '' if failed else (''YES '' if cooking else ''NO ''))
+            ~ now().strftime(''%a %H:%M'') ~ '' ('' ~ states(''counter.cooking_yes_votes'')
+            ~ '' votes) - '' ~ reason))[:255] }}'
       - if:
         - condition: numeric_state
           entity_id: counter.cooking_yes_votes
@@ -3800,3 +3817,32 @@
         data:
           option: Lights
   mode: restart
+- id: '1795996933618'
+  alias: 'Kitchen: Ollama Integration Watchdog'
+  description: If HA starts while MATT-PC is off or Ollama is stopped, the Ollama
+    integration lands in setup_error and never retries, so ai_task.kitchen_vision
+    stays unavailable and every cooking check returns 'no response' (happened 2026-11-29).
+    This reloads the entry once the PC is reachable, and retries every 15 min (e.g.
+    while Ollama is stopped for other local AI work).
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.matt_pc_online
+    to: 'on'
+    for:
+      minutes: 1
+  - trigger: time_pattern
+    minutes: /15
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.matt_pc_online
+    state: 'on'
+  - condition: state
+    entity_id: ai_task.kitchen_vision
+    state: unavailable
+  actions:
+  - action: homeassistant.reload_config_entry
+    data:
+      entry_id: 01M8HQE1DTYZBN0KN3EBMBDKAP
+    continue_on_error: true
+  mode: single
+  max_exceeded: silent
