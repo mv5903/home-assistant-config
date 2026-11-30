@@ -3799,7 +3799,7 @@
         target:
           entity_id: select.linuxopenrgb_profile
         data:
-          option: 'Off'
+          option: Off - Indicated
     - conditions:
       - condition: trigger
         id: at_desk
