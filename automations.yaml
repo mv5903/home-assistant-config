@@ -1292,19 +1292,6 @@
       target:
         entity_id: input_boolean.ac_was_on_when_left
   mode: single
-- id: '1773594447534'
-  alias: 'Lighting: Reset Adaptive Lighting Pause at Midnight'
-  description: Resets the adaptive lighting pause flag at midnight so it's fresh each
-    new day
-  triggers:
-  - trigger: time
-    at: 00:00:00
-  conditions: []
-  actions:
-  - action: input_boolean.turn_off
-    target:
-      entity_id: input_boolean.adaptive_lighting_paused
-  mode: single
 - id: '1773594557138'
   alias: 'Lighting: Auto Eating Mode Off'
   description: Turns off eating mode when Apple TV stops for 5 mins, eating mode has
