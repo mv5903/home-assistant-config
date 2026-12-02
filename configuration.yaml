@@ -60,6 +60,13 @@ template:
           {% else %}
             {{ this.state | float(0) + states('sensor.strava_matthew_vandenberg_run_distance') | float(0) }}
           {% endif %}
+  - sensor:
+      - name: "Jellyfin Playing Count"
+        state: >
+          {% set jellyfin_players = integration_entities('jellyfin') | list %}
+          {{ jellyfin_players | select('is_state', 'playing') | list | count }}
+        unit_of_measurement: "users"
+        icon: mdi:play-circle
           
 command_line:
   - sensor:
@@ -73,15 +80,6 @@ command_line:
         unit_of_measurement: players
         state_class: measurement
         icon: mdi:minecraft
-
-template:
-  - sensor:
-      - name: "Jellyfin Playing Count"
-        state: >
-          {% set jellyfin_players = integration_entities('jellyfin') | list %}
-          {{ jellyfin_players | select('is_state', 'playing') | list | count }}
-        unit_of_measurement: "users"
-        icon: mdi:play-circle
 
 sensor:
   - platform: command_line
@@ -193,8 +191,6 @@ lovelace:
 
 group: !include groups.yaml
 
-input_select: !include input_select.yaml
-
 input_datetime: !include input_datetime.yaml
 
 input_boolean: !include input_boolean.yaml
@@ -207,8 +203,7 @@ input_select:
       - heat
       - cool
       - heat_cool
-      - off
-    initial: cool
+      - "off"
 
 homekit:
   # Cameras use the Frigate entities (instant snapshots from Frigate) and stream
