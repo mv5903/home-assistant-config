@@ -212,11 +212,13 @@
   description: Brightens kitchen sink light temporarily during sleep mode when motion
     detected
   triggers:
-  - type: occupied
-    device_id: 7a77497327e77c4f57494e46af1adda4
-    entity_id: 45f4a4582c135ccff23030dc5d0394e3
-    domain: binary_sensor
-    trigger: device
+  - trigger: occupancy.detected
+    target:
+      entity_id: binary_sensor.front_door_occupancy_motion_sensor_occupancy
+    options:
+      behavior: each
+    note: Migrated 2026-12-01 from a device trigger on the Corridor Motion Sensor
+      (same sensor, now by entity_id).
   conditions:
   - condition: state
     entity_id: input_boolean.iphone_sleep_focus_mode
@@ -231,7 +233,9 @@
       - 0
       - 0
     target:
-      device_id: e9afd45f3065823eabf2ebdab37800e9
+      entity_id: light.living_room_tv_stand_light_strip_2
+    note: Target migrated 2026-12-01 from device_id of the WLED device still named
+      "Sink"; it is the same strip, renamed to the TV stand strip.
   - delay:
       hours: 0
       minutes: 0
@@ -246,7 +250,7 @@
       - 0
       - 0
     target:
-      device_id: e9afd45f3065823eabf2ebdab37800e9
+      entity_id: light.living_room_tv_stand_light_strip_2
   mode: single
 - id: '1758772924016'
   alias: 'Lighting: Bedtime Transition'
@@ -656,11 +660,6 @@
     to:
     - 'on'
     note: Kitchen cooking-area sensor (2026-10-27); old entity no longer existed.
-  - type: motion
-    device_id: 3198b11294e5ad0eb908ecfe9c6d1094
-    entity_id: 66a31ceefc9efa422acf86a29339c5b2
-    domain: binary_sensor
-    trigger: device
   conditions: []
   actions:
   - action: input_datetime.set_datetime
@@ -745,35 +744,98 @@
           entity_id: light.living_room_pegboard_light_strip
   mode: single
 - id: '1672003294436'
-  alias: 'System: Home Assistant Update'
-  description: Auto-updates Home Assistant and reboots at 3 AM
+  alias: 'System: Nightly Updates'
+  description: Rebuilt 2026-12-01 (hardening H-update-system). Installs every pending
+    app (add-on) and Marketplace update, then Supervisor, then Core, then OS. Each
+    step continues on error so one bad update can't block the rest. Core and OS restart
+    HA, so whichever of those is pending runs last; if both are pending, OS goes the
+    next night. Device firmware (WLED, Tapo, Reolink, Tesla) is never touched.
   triggers:
-  - platform: time
+  - trigger: time
     at: 03:00:00
   conditions: []
   actions:
-  - action: update.install
+  - variables:
+      exclude:
+      - update.proxmox_ve_update
+      system:
+      - update.home_assistant_core_update
+      - update.home_assistant_operating_system_update
+      - update.home_assistant_supervisor_update
+      apps: '{{ integration_entities(''hassio'') | select(''match'', ''update\.'')
+        | reject(''in'', system) | reject(''in'', exclude) | select(''is_state'',
+        ''on'') | list }}'
+      marketplace: '{{ integration_entities(''marketplace'') | select(''match'', ''update\.'')
+        | reject(''in'', exclude) | select(''is_state'', ''on'') | list }}'
+      pending_system: '{{ system | select(''is_state'', ''on'') | list }}'
+    note: 'exclude: proxmox_ve_update because Marketplace reports that repo changed
+      its domain (proxmoxve -> proxmoxve_custom) and needs a manual reinstall; updating
+      in place may break the integration.'
+  - condition: template
+    value_template: '{{ (apps + marketplace + pending_system) | count > 0 }}'
+    note: 'Nothing pending: stop quietly.'
+  - action: notify.mobile_app_matthews_iphone
     data:
-      backup: true
-    target:
-      entity_id: update.home_assistant_core_update
-  - action: update.install
-    data:
-      backup: true
-    target:
-      entity_id: update.home_assistant_operating_system_update
-  - action: update.install
-    data:
-      backup: true
-    target:
+      title: Nightly updates
+      message: 'Installing {{ (apps + marketplace + pending_system) | count }}: {{
+        (apps + marketplace + pending_system) | map(''state_attr'', ''friendly_name'')
+        | map(''replace'', '' Update'', '''') | join('', '') }}'
+      data:
+        push:
+          interruption-level: passive
+        tag: nightly_updates
+  - alias: Marketplace (custom integrations, cards, themes)
+    repeat:
+      for_each: '{{ marketplace }}'
+      sequence:
+      - action: update.install
+        target:
+          entity_id: '{{ repeat.item }}'
+        continue_on_error: true
+    note: Custom integrations take effect on the next restart (Core update below,
+      or the 05:00 restart).
+  - alias: Apps
+    repeat:
+      for_each: '{{ apps }}'
+      sequence:
+      - action: update.install
+        target:
+          entity_id: '{{ repeat.item }}'
+        continue_on_error: true
+    note: 'No per-app backup: the disk is 46/62 GB and Frigate/MariaDB backups are
+      large. The scheduled automatic backup covers rollback.'
+  - if:
+    - condition: state
       entity_id: update.home_assistant_supervisor_update
-  - action: update.install
-    data:
-      backup: true
-    target:
-      entity_id: update.cloudflared_update
-  - action: hassio.host_reboot
-    data: {}
+      state: 'on'
+    then:
+    - action: update.install
+      target:
+        entity_id: update.home_assistant_supervisor_update
+      continue_on_error: true
+    - delay:
+        minutes: 2
+  - if:
+    - condition: state
+      entity_id: update.home_assistant_core_update
+      state: 'on'
+    then:
+    - action: update.install
+      target:
+        entity_id: update.home_assistant_core_update
+      data:
+        backup: true
+      continue_on_error: true
+    - stop: Core update restarts Home Assistant; OS (if pending) goes tomorrow.
+  - if:
+    - condition: state
+      entity_id: update.home_assistant_operating_system_update
+      state: 'on'
+    then:
+    - action: update.install
+      target:
+        entity_id: update.home_assistant_operating_system_update
+      continue_on_error: true
   mode: single
 - id: '1676690404416'
   alias: 'System: Server Fan Toggle'
@@ -1965,10 +2027,14 @@
       type: hourly
     response_variable: forecast_data
   - variables:
-      rain_hours: '{{ forecast_data[''weather.aviva_weather''].forecast | selectattr(''datetime'',
-        ''lt'', (now().replace(hour=8, minute=0, second=0, microsecond=0) + timedelta(days=1)).isoformat())
-        | selectattr(''condition'', ''in'', [''rainy'', ''pouring'', ''lightning-rainy'',
-        ''hail'', ''snowy-rainy'']) | list }}'
+      rain_hours: '{% set cutoff = as_timestamp(today_at(''08:00'') + timedelta(days=1))
+        %}{% set ns = namespace(r=[]) %}{% for f in forecast_data[''weather.aviva_weather''].forecast
+        %}{% if f.condition in [''rainy'',''pouring'',''lightning-rainy'',''hail'',''snowy-rainy'']
+        and as_timestamp(f.datetime) < cutoff %}{% set ns.r = ns.r + [f] %}{% endif
+        %}{% endfor %}{{ ns.r }}'
+    note: 'Fixed 2026-12-01 (hardening H-overnight-rain-tz): compared UTC forecast
+      strings with a local isoformat string, so the window ended at 3 am instead of
+      8 am. Now compares timestamps.'
   - if:
     - condition: template
       value_template: '{{ rain_hours | count > 0 }}'
@@ -1981,7 +2047,9 @@
           so it doesn't get wet."
         data:
           push:
-            interruption-level: critical
+            interruption-level: time-sensitive
+      note: Changed critical -> time-sensitive 2026-12-01 at user request (plants,
+        not life or death).
   mode: single
 - id: '1789390391943'
   alias: Pre-cool on afternoon commute arrival
@@ -2089,87 +2157,6 @@
           ''current_temperature'') }}°F inside. (Forecast high: {{ forecast_high |
           round(0) }}°F)'
         title: Welcome Home
-  mode: single
-- id: '1764891750525'
-  alias: 'Safety: Soldering Iron Alert'
-  description: Sends critical notification when soldering iron is left on, auto-turns
-    off after 60s if no response
-  triggers:
-  - trigger: state
-    entity_id:
-    - switch.tapo_smart_plug_2
-    to:
-    - 'on'
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 0
-  conditions: []
-  actions:
-  - delay:
-      hours: 0
-      minutes: 5
-      seconds: 0
-      milliseconds: 0
-  - if:
-    - condition: state
-      entity_id: switch.tapo_smart_plug_2
-      state:
-      - 'on'
-    then:
-    - action: notify.mobile_app_matthews_iphone
-      data:
-        title: Soldering Iron Left On
-        message: Respond OK to this notification to keep it on; otherwise, it will
-          be shut off in 60 seconds.
-        data:
-          push:
-            interruption-level: critical
-          actions:
-          - action: KEEP_IRON_ON
-            title: Keep On
-          - action: TURN_OFF_NOW
-            title: Turn Off Now
-      note: 'Service corrected 2026-09-25: was notify.mobile_app_matthews_iphone_17_pro,
-        not in the service registry — this safety alert failed silently.'
-    - delay:
-        seconds: 60
-    - if:
-      - condition: state
-        entity_id: switch.tapo_smart_plug_2
-        state:
-        - 'on'
-      then:
-      - action: switch.turn_off
-        data: {}
-        target:
-          entity_id: switch.tapo_smart_plug_2
-      - action: notify.mobile_app_matthews_iphone
-        data:
-          title: Soldering Iron Auto-Off
-          message: Soldering iron has been automatically turned off for safety.
-  mode: single
-- id: '1764892218525'
-  alias: 'Safety: Soldering Iron Keep On'
-  description: Handles Keep On notification action for soldering iron
-  triggers:
-  - trigger: event
-    event_type: mobile_app_notification_action
-    event_data:
-      action: KEEP_IRON_ON
-  conditions: []
-  actions:
-  - action: automation.trigger
-    target:
-      entity_id: automation.soldering_iron_safety_notification
-    data:
-      skip_condition: true
-  - action: notify.mobile_app_matthews_iphone
-    data:
-      title: Soldering Iron Timer Reset
-      message: Timer reset. You have another 5 minutes.
-    note: 'Service corrected 2026-09-25: was notify.mobile_app_matthews_iphone_17_pro,
-      not in the service registry — pushes failed silently.'
   mode: single
 - id: '1763173437229'
   alias: 'Notification: Minecraft Server'
@@ -3884,11 +3871,11 @@
     options:
       for: 00:00:00
   conditions:
-  - condition: switch.is_on
-    target:
-      entity_id: input_boolean.iphone_sleep_focus_mode
-    options:
-      for: 00:00:00
+  - condition: state
+    entity_id: input_boolean.iphone_sleep_focus_mode
+    state: 'on'
+    note: 'Fixed 2026-12-01 (hardening H-pc-lights-condition): was switch.is_on targeting
+      an input_boolean, which never matches, so this never ran.'
   actions:
   - if:
     - condition: switch.is_on
