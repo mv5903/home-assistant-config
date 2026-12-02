@@ -3614,8 +3614,9 @@
   description: 'Trial (2026-11-28): when the kitchen is occupied, ask the local Ollama
     vision model (MATT-PC) once a minute whether food is actively being prepared,
     using camera.main. 2 YES votes turns on input_boolean.cooking_detected, which
-    triggers ''Cleaning: Vacuum After Cooking''. Skips silently when MATT-PC is offline.
-    Last verdict is kept in input_text.cooking_check_last_result.'
+    triggers ''Cleaning: Vacuum After Cooking''. Skips silently when MATT-PC is offline
+    or binary_sensor.matt_pc_gaming is on (Ollama is suspended while gaming). Last
+    verdict is kept in input_text.cooking_check_last_result.'
   triggers:
   - trigger: occupancy.detected
     target:
@@ -3642,7 +3643,7 @@
         target:
           entity_id: counter.cooking_yes_votes
       - stop: Nightly reset done
-  - alias: Skip if already detected or PC offline (no errors logged)
+  - alias: Skip if already detected, PC offline, or gaming (no errors logged)
     condition: and
     conditions:
     - condition: state
@@ -3651,6 +3652,10 @@
     - condition: state
       entity_id: binary_sensor.matt_pc_online
       state: 'on'
+    - condition: state
+      entity_id: binary_sensor.matt_pc_gaming
+      state: 'off'
+      note: ha-screen bridge stops Ollama while a game (java) runs on MATT-PC
   - alias: Give a passer-by time to leave before the first check
     delay:
       minutes: 2
@@ -3748,6 +3753,9 @@
             minutes: 3
         - condition: template
           value_template: '{{ repeat.index >= 12 }}'
+        - condition: state
+          entity_id: binary_sensor.matt_pc_gaming
+          state: 'on'
   - if:
     - condition: numeric_state
       entity_id: counter.cooking_yes_votes
@@ -3827,7 +3835,8 @@
     integration lands in setup_error and never retries, so ai_task.kitchen_vision
     stays unavailable and every cooking check returns 'no response' (happened 2026-11-29).
     This reloads the entry once the PC is reachable, and retries every 15 min (e.g.
-    while Ollama is stopped for other local AI work).
+    while Ollama is stopped for other local AI work). Skipped while binary_sensor.matt_pc_gaming
+    is on, and re-checked 1 min after a game exits.
   triggers:
   - trigger: state
     entity_id: binary_sensor.matt_pc_online
@@ -3836,6 +3845,13 @@
       minutes: 1
   - trigger: time_pattern
     minutes: /15
+  - trigger: state
+    entity_id: binary_sensor.matt_pc_gaming
+    from: 'on'
+    to: 'off'
+    for:
+      minutes: 1
+    note: Ollama is restarted when the game exits
   conditions:
   - condition: state
     entity_id: binary_sensor.matt_pc_online
@@ -3843,6 +3859,9 @@
   - condition: state
     entity_id: ai_task.kitchen_vision
     state: unavailable
+  - condition: state
+    entity_id: binary_sensor.matt_pc_gaming
+    state: 'off'
   actions:
   - action: homeassistant.reload_config_entry
     data:
