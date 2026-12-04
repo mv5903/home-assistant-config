@@ -3885,3 +3885,70 @@
       data:
         option: Off - Indicated
   mode: single
+- id: '1796349987928'
+  alias: Kiosk - Fast poll ambient light
+  description: Kiosker only polls every 15s; refresh every 3s so a person stepping
+    in front of the iPad is noticed quickly (drives the chart highlight slideshow).
+  triggers:
+  - trigger: time_pattern
+    seconds: /3
+  conditions: []
+  actions:
+  - action: homeassistant.update_entity
+    target:
+      entity_id: sensor.kiosker_05dc4d32_ambient_light
+    continue_on_error: true
+  mode: single
+  max_exceeded: silent
+- id: '1796349988686'
+  alias: Kiosk - Running chart highlight slideshow
+  description: When the iPad's ambient light drops well below its 60s median (someone
+    standing in front of it), cycle the running chart through Pace -> Avg HR -> VO2
+    Max, then back to all. Dashboard card_mod reads input_select.kiosk_chart_highlight.
+  triggers:
+  - trigger: state
+    entity_id: sensor.kiosker_05dc4d32_ambient_light
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+  conditions:
+  - alias: Light dropped >=25% (and >=0.05) below the steady baseline
+    condition: template
+    value_template: '{% set v = trigger.to_state.state | float(-1) %}{% set base =
+      states(''sensor.kiosker_05dc4d32_kiosk_ambient_light_baseline'') | float(-1)
+      %}{{ v >= 0 and base > 0 and v < base * 0.75 and (base - v) >= 0.05 }}'
+  actions:
+  - action: input_select.select_option
+    target:
+      entity_id: input_select.kiosk_chart_highlight
+    data:
+      option: Pace
+  - delay:
+      milliseconds: 1500
+  - action: input_select.select_option
+    target:
+      entity_id: input_select.kiosk_chart_highlight
+    data:
+      option: Avg HR
+  - delay:
+      milliseconds: 1500
+  - action: input_select.select_option
+    target:
+      entity_id: input_select.kiosk_chart_highlight
+    data:
+      option: VO2 Max
+  - delay:
+      milliseconds: 1500
+  - action: input_select.select_option
+    target:
+      entity_id: input_select.kiosk_chart_highlight
+    data:
+      option: All
+  - alias: Cooldown so lingering doesn't immediately retrigger
+    delay:
+      seconds: 5
+  mode: single
+  max_exceeded: silent
