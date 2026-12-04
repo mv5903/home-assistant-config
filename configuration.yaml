@@ -270,5 +270,7 @@ recorder:
     entities:
       - sensor.radarr_queue
       - sensor.sonarr_queue
+    entity_globs:
+      - sensor.path_grove_st_*_schedule
 
 input_text: !include input_text.yaml
