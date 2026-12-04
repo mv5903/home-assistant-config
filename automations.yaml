@@ -3587,10 +3587,12 @@
   alias: 'Kitchen: AI Cooking Check'
   description: 'Trial (2026-11-28): when the kitchen is occupied, ask the local Ollama
     vision model (MATT-PC) once a minute whether food is actively being prepared,
-    using camera.main. 2 YES votes turns on input_boolean.cooking_detected, which
-    triggers ''Cleaning: Vacuum After Cooking''. Skips silently when MATT-PC is offline
-    or binary_sensor.matt_pc_gaming is on (Ollama is suspended while gaming). Last
-    verdict is kept in input_text.cooking_check_last_result.'
+    using camera.bedroom (despite the name, the E1 on the kitchen counter; overlay
+    says Kitchen; switched from camera.main 2026-12-04, which is the living-room cam
+    and cannot see the stove). 2 YES votes turns on input_boolean.cooking_detected,
+    which triggers ''Cleaning: Vacuum After Cooking''. Skips silently when MATT-PC
+    is offline or binary_sensor.matt_pc_gaming is on (Ollama is suspended while gaming).
+    Last verdict is kept in input_text.cooking_check_last_result.'
   triggers:
   - trigger: occupancy.detected
     target:
@@ -3645,11 +3647,14 @@
         data:
           entity_id: ai_task.kitchen_vision
           task_name: kitchen cooking check
-          instructions: This is a kitchen security camera snapshot. Is someone actively
-            preparing food right now (chopping, handling ingredients, using pans,
-            pots or the stove, assembling a dish)? A person only standing, walking
-            past, getting a drink, or using a phone does NOT count. If no person is
-            visible, cooking is false. Give a reason of at most 10 words.
+          instructions: This snapshot is from a camera sitting on the kitchen counter,
+            looking out toward the entry hallway (sink, paper towels and counter edge
+            may be in the foreground). Is someone actively preparing food right now
+            (chopping, handling ingredients, using pans, pots or the stove, plating
+            or assembling a dish)? A person close to the camera working at the counter
+            with food, plates or cookware counts. A person only walking down the hallway,
+            getting a drink, or using a phone does NOT count. If no person is visible,
+            cooking is false. Give a reason of at most 10 words.
           structure:
             cooking:
               selector:
@@ -3662,7 +3667,7 @@
               required: true
               description: at most 10 words
           attachments:
-          - media_content_id: media-source://camera/camera.main
+          - media_content_id: media-source://camera/camera.bedroom
             media_content_type: image/jpeg
         response_variable: result
         continue_on_error: true
