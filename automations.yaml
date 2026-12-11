@@ -3619,7 +3619,8 @@
         target:
           entity_id: counter.cooking_yes_votes
       - stop: Nightly reset done
-  - alias: Skip if already detected, PC offline, or gaming (no errors logged)
+  - alias: Skip if already detected, PC offline, gaming, or camera privacy (no errors
+      logged)
     condition: and
     conditions:
     - condition: state
@@ -3632,6 +3633,10 @@
       entity_id: binary_sensor.matt_pc_gaming
       state: 'off'
       note: ha-screen bridge stops Ollama while a game (java) runs on MATT-PC
+    - condition: state
+      entity_id: input_boolean.camera_privacy
+      state: 'off'
+      note: Camera faces away and sends no video during camera privacy
   - alias: Give a passer-by time to leave before the first check
     delay:
       minutes: 2
@@ -3734,6 +3739,9 @@
           value_template: '{{ repeat.index >= 12 }}'
         - condition: state
           entity_id: binary_sensor.matt_pc_gaming
+          state: 'on'
+        - condition: state
+          entity_id: input_boolean.camera_privacy
           state: 'on'
   - if:
     - condition: numeric_state
@@ -3955,5 +3963,174 @@
   - alias: Cooldown so lingering doesn't immediately retrigger
     delay:
       seconds: 5
+  mode: single
+  max_exceeded: silent
+- id: '1796955414365'
+  alias: 'Cameras: Privacy Mode'
+  description: 'Follows input_boolean.camera_privacy. ON: stops Frigate, turns both
+    Reolink E1s fully left (pan 3850, their end stop, so they visibly face away),
+    then enables privacy mode. OFF: ends privacy mode, returns both to their home
+    view, restores tracking and Frigate. camera/entity name ''bedroom'' is the Kitchen
+    camera. Tested 2026-12-10: 8 s of left reaches 3850 from any position.'
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.camera_privacy
+    from: 'off'
+    to: 'on'
+    id: 'on'
+  - trigger: state
+    entity_id: input_boolean.camera_privacy
+    from: 'on'
+    to: 'off'
+    id: 'off'
+  conditions: []
+  actions:
+  - choose:
+    - alias: Privacy on
+      conditions:
+      - condition: trigger
+        id: 'on'
+      sequence:
+      - alias: Stop Frigate using the cameras
+        repeat:
+          for_each:
+          - main
+          - bedroom
+          sequence:
+          - action: mqtt.publish
+            data:
+              topic: frigate/{{ repeat.item }}/enabled/set
+              payload: 'OFF'
+            continue_on_error: true
+      - alias: Stop the cameras turning themselves back
+        action: switch.turn_off
+        target:
+          entity_id:
+          - switch.main_auto_tracking
+          - switch.bedroom_auto_tracking
+          - switch.main_guard_return
+          - switch.bedroom_guard_return
+        continue_on_error: true
+      - alias: Turn both fully left
+        action: button.press
+        target:
+          entity_id:
+          - button.main_ptz_left
+          - button.bedroom_ptz_left
+        continue_on_error: true
+        note: 'Must happen before privacy mode: PTZ is unavailable while it is on.'
+      - delay:
+          seconds: 8
+      - action: button.press
+        target:
+          entity_id:
+          - button.main_ptz_stop
+          - button.bedroom_ptz_stop
+        continue_on_error: true
+      - action: switch.turn_on
+        target:
+          entity_id: switch.main_privacy_mode
+        continue_on_error: true
+      - action: switch.turn_on
+        target:
+          entity_id: switch.bedroom_privacy_mode
+        continue_on_error: true
+      - alias: Confirm both cameras are private
+        wait_template: '{{ is_state(''switch.main_privacy_mode'', ''on'') and is_state(''switch.bedroom_privacy_mode'',
+          ''on'') }}'
+        timeout:
+          seconds: 20
+        continue_on_timeout: true
+      - if:
+        - condition: template
+          value_template: '{{ not wait.completed }}'
+        then:
+        - action: notify.mobile_app_matthews_iphone
+          data:
+            title: Camera privacy did not turn on
+            message: 'Living room: {{ states(''switch.main_privacy_mode'') }}, kitchen:
+              {{ states(''switch.bedroom_privacy_mode'') }}. Check the cameras in
+              the Reolink app.'
+            data:
+              tag: camera_privacy
+    - alias: Privacy off
+      conditions:
+      - condition: trigger
+        id: 'off'
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.main_privacy_mode
+        continue_on_error: true
+      - action: switch.turn_off
+        target:
+          entity_id: switch.bedroom_privacy_mode
+        continue_on_error: true
+      - alias: Wait for the movement controls to come back
+        wait_template: '{{ not is_state(''button.main_guard_go_to'', ''unavailable'')
+          and not is_state(''button.bedroom_guard_go_to'', ''unavailable'') }}'
+        timeout:
+          seconds: 60
+        continue_on_timeout: true
+      - delay:
+          seconds: 3
+      - alias: Return to the home view
+        action: button.press
+        target:
+          entity_id:
+          - button.main_guard_go_to
+          - button.bedroom_guard_go_to
+        continue_on_error: true
+      - delay:
+          seconds: 7
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.main_auto_tracking
+          - switch.bedroom_auto_tracking
+          - switch.main_guard_return
+        continue_on_error: true
+        note: Kitchen guard return is normally off, so it is left off.
+      - alias: Let Frigate use the cameras again
+        repeat:
+          for_each:
+          - main
+          - bedroom
+          sequence:
+          - action: mqtt.publish
+            data:
+              topic: frigate/{{ repeat.item }}/enabled/set
+              payload: 'ON'
+            continue_on_error: true
+  mode: restart
+- id: '1796955427755'
+  alias: 'Cameras: Keep Frigate Off During Privacy'
+  description: 'Frigate re-enables its cameras whenever it restarts (e.g. nightly
+    updates). During camera privacy that would burn CPU on Neolink''s ''Stream not
+    Ready'' static, so disable them again. Separate from ''Cameras: Privacy Mode''
+    so a Frigate restart can never interrupt that run.'
+  triggers:
+  - trigger: mqtt
+    topic: frigate/available
+    payload: online
+  conditions:
+  - condition: state
+    entity_id: input_boolean.camera_privacy
+    state: 'on'
+  actions:
+  - delay:
+      seconds: 10
+  - condition: state
+    entity_id: input_boolean.camera_privacy
+    state: 'on'
+  - repeat:
+      for_each:
+      - main
+      - bedroom
+      sequence:
+      - action: mqtt.publish
+        data:
+          topic: frigate/{{ repeat.item }}/enabled/set
+          payload: 'OFF'
   mode: single
   max_exceeded: silent
