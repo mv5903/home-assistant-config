@@ -4150,3 +4150,29 @@
     target:
       entity_id: input_boolean.camera_privacy
   mode: single
+- id: '1797036176012'
+  alias: 'System: Power Outage Shutdown'
+  description: Power outage = 5 of the 7 wall-powered light strips unavailable for
+    5 minutes. Alerts the phone, then shuts down the Proxmox host (which takes Home
+    Assistant down with it).
+  triggers:
+  - for: 00:05:00
+    trigger: template
+    value_template: '{{ [''light.bathroom_light_strip'',''light.bed_frame_light_strips'',''light.bedroom_nightstand_light_strip'',''light.living_room_bookshelf_light_strips'',''light.living_room_pegboard_light_strip'',''light.living_room_tv_stand_light_strip_2'',''light.living_room_vertical_light_strip'']
+      | select(''is_state'',''unavailable'') | list | count >= 5 }}'
+  conditions: []
+  actions:
+  - action: notify.mobile_app_matthews_iphone
+    continue_on_error: true
+    data:
+      data:
+        push:
+          interruption-level: time-sensitive
+      message: Light strips have been offline for 5 minutes. Shutting down Proxmox
+        now.
+      title: 'Power outage: shutting down server'
+  - delay: 00:00:10
+  - action: button.press
+    target:
+      entity_id: button.node_proxmox_shutdown
+  mode: single
