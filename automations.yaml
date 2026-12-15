@@ -1060,12 +1060,12 @@
   max: 10
 - id: adaptive_lighting_schedule
   alias: 'Lighting: Adaptive Sun Schedule'
-  description: Every 30 minutes, refresh adaptive white color temperature on all managed
-    lights that are currently on, via apply_current_color (which preserves each light's
-    brightness, so theater-dimmed lights keep their 5% and just track color temp).
-    Skips during sleep mode or Color/RGB mode.
+  description: Every 5 minutes, with a 60 second fade, refresh adaptive white color
+    temperature on all managed lights that are currently on, via apply_current_color
+    (which preserves each light's brightness, so theater-dimmed lights keep their
+    5% and just track color temp). Skips during sleep mode or Color/RGB mode.
   triggers:
-  - minutes: /30
+  - minutes: /5
     trigger: time_pattern
   conditions:
   - condition: state
@@ -1082,7 +1082,7 @@
     data:
       targets: '{{ expand(''light.lights'') | selectattr(''state'',''eq'',''on'')
         | map(attribute=''entity_id'') | list }}'
-      transition: 10
+      transition: 60
   mode: single
 - id: media_theater_mode_off
   alias: 'Media: Theater Mode Off'
