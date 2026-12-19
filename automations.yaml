@@ -3592,7 +3592,11 @@
     and cannot see the stove). 2 YES votes turns on input_boolean.cooking_detected,
     which triggers ''Cleaning: Vacuum After Cooking''. Skips silently when MATT-PC
     is offline or binary_sensor.matt_pc_gaming is on (Ollama is suspended while gaming).
-    Last verdict is kept in input_text.cooking_check_last_result.'
+    Last verdict is kept in input_text.cooking_check_last_result. 2026-12-19: skips
+    while the Frigate kitchen feed is frozen (sensor.bedroom_camera_fps outside 1-30;
+    it read 100 from Dec 17 14:05 to Dec 19 11:44 and the model kept voting YES on
+    one stale frame), and only sets the flag when the kitchen saw real activity (sensor.kitchen_motion_sensor_trigger_last_30m
+    above 40; real cooking reached 49-99+, the Dec 19 false triggers had 16-28).'
   triggers:
   - trigger: occupancy.detected
     target:
@@ -3619,8 +3623,8 @@
         target:
           entity_id: counter.cooking_yes_votes
       - stop: Nightly reset done
-  - alias: Skip if already detected, PC offline, gaming, or camera privacy (no errors
-      logged)
+  - alias: Skip if already detected, PC offline, gaming, camera privacy or frozen
+      camera feed (no errors logged)
     condition: and
     conditions:
     - condition: state
@@ -3637,6 +3641,12 @@
       entity_id: input_boolean.camera_privacy
       state: 'off'
       note: Camera faces away and sends no video during camera privacy
+    - condition: numeric_state
+      entity_id: sensor.bedroom_camera_fps
+      above: 0
+      below: 30
+      note: A frozen Frigate feed reads ~100 fps (normal is 3) and the model then
+        judges one stale frame. Added 2026-12-19.
   - alias: Give a passer-by time to leave before the first check
     delay:
       minutes: 2
@@ -3743,14 +3753,33 @@
         - condition: state
           entity_id: input_boolean.camera_privacy
           state: 'on'
+        - condition: numeric_state
+          entity_id: sensor.bedroom_camera_fps
+          above: 30
   - if:
     - condition: numeric_state
       entity_id: counter.cooking_yes_votes
       above: 1
     then:
-    - action: input_boolean.turn_on
-      target:
-        entity_id: input_boolean.cooking_detected
+    - alias: Only if someone really spent time in the kitchen
+      if:
+      - condition: numeric_state
+        entity_id: sensor.kitchen_motion_sensor_trigger_last_30m
+        above: 40
+      then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.cooking_detected
+      else:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.cooking_check_last_result
+        data:
+          value: '{{ (''SKIP '' ~ now().strftime(''%a %H:%M'') ~ '' - model said cooking,
+            but only '' ~ states(''sensor.kitchen_motion_sensor_trigger_last_30m'')
+            ~ '' kitchen motion events in 30 min (needs 41+)'')[:255] }}'
+      note: Added 2026-12-19 after false cleanups. Real cooking reached 49 (Dec 7)
+        and 99+ (Dec 9) motion events in 30 min; the Dec 19 false triggers had 16-28.
   mode: single
   max_exceeded: silent
 - id: '1795928565121'
@@ -4199,3 +4228,167 @@
     target:
       entity_id: switch.esphome_web_cb9878_engineering_mode
   mode: single
+- id: '1797699062412'
+  alias: 'Presence: Auto Guest Mode From Wi-Fi'
+  description: Created 2026-12-19. Turns Guest Mode on when a device with a private
+    (randomized) MAC that is not in input_text.household_private_macs has been on
+    the main LAN for 5 min (sensor.guest_wifi_devices, a ping/ARP scan every 2 min
+    from /config/scripts/lan_scan.sh). Turns it off after 30 min with no such device.
+    The notification's 'Not a guest' button adds the devices to the allowlist and
+    undoes guest mode (and camera privacy, if guest mode was what turned it on). Guest
+    mode turned on by hand is only turned off here if a Wi-Fi guest was seen and then
+    left.
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.guest_wifi_devices
+    above: 0
+    for:
+      minutes: 5
+    id: guest_arrived
+  - trigger: numeric_state
+    entity_id: sensor.guest_wifi_devices
+    below: 1
+    for:
+      minutes: 30
+    id: guest_left
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: GUEST_WIFI_NOT_GUEST
+    id: not_guest
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: GUEST_WIFI_NOT_GUEST_RESTORE_CAMERAS
+    id: not_guest_restore
+  conditions: []
+  actions:
+  - variables:
+      guests: '{{ (state_attr(''sensor.guest_wifi_devices'', ''devices'') or []) |
+        rejectattr(''mac'', ''in'', states(''input_text.household_private_macs'')
+        | lower) | list }}'
+      guest_names: '{% for g in guests %}{{ g.name }} ({{ g.ip }}){{ '', '' if not
+        loop.last }}{% endfor %}'
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: guest_arrived
+      - condition: state
+        entity_id: input_boolean.guest_mode
+        state: 'off'
+      sequence:
+      - variables:
+          privacy_was_on: '{{ is_state(''input_boolean.camera_privacy'', ''on'') }}'
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.guest_mode
+      - action: notify.mobile_app_matthews_iphone
+        data:
+          title: Guest mode on
+          message: '{{ guest_names if guests else ''An unknown device'' }} joined
+            the Wi-Fi. Cameras are turned away and guest-sensitive automations are
+            paused.'
+          data:
+            tag: guest_wifi
+            actions:
+            - action: '{{ ''GUEST_WIFI_NOT_GUEST'' if privacy_was_on else ''GUEST_WIFI_NOT_GUEST_RESTORE_CAMERAS''
+                }}'
+              title: Not a guest, it's mine
+    - conditions:
+      - condition: trigger
+        id: guest_left
+      - alias: Ignore a drop that started from unknown/unavailable (HA restart, failed
+          scan)
+        condition: template
+        value_template: '{{ trigger.platform == ''numeric_state'' and trigger.from_state
+          is not none and is_number(trigger.from_state.state) }}'
+      - condition: state
+        entity_id: input_boolean.guest_mode
+        state: 'on'
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.guest_mode
+      - action: notify.mobile_app_matthews_iphone
+        data:
+          title: Guest mode off
+          message: No guest devices on the Wi-Fi for 30 min. Camera privacy stays
+            on until you turn it off.
+          data:
+            tag: guest_wifi
+    - conditions:
+      - condition: trigger
+        id:
+        - not_guest
+        - not_guest_restore
+      sequence:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.household_private_macs
+        data:
+          value: '{% set cur = states(''input_text.household_private_macs'') | lower
+            | replace('' '', '''') %}{% set macs = (cur.split('','') | reject(''eq'',
+            '''') | list) + (guests | map(attribute=''mac'') | list) %}{{ (macs |
+            unique | list)[-14:] | join('','') }}'
+        note: Keeps the newest 14 MACs so the list fits in 255 characters.
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.guest_mode
+      - if:
+        - condition: trigger
+          id: not_guest_restore
+        then:
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.camera_privacy
+      - action: notify.mobile_app_matthews_iphone
+        data:
+          title: Saved as your device
+          message: '{{ guest_names if guests else ''Nothing new (the device already
+            left)'' }}. Guest mode is off{{ '' and the cameras are back'' if trigger.id
+            == ''not_guest_restore'' else '''' }}.'
+          data:
+            tag: guest_wifi
+  mode: queued
+  max: 5
+- id: '1797699086112'
+  alias: 'Cameras: Restart Frigate When a Feed Freezes'
+  description: 'Created 2026-12-19. A frozen Frigate feed reports ~100 fps (normal
+    is 3) while HA''s camera entity keeps serving one stale frame: the kitchen feed
+    did this from Dec 17 14:05 to Dec 19 11:44, and the AI cooking check kept seeing
+    a person at the counter. Restarting the Frigate app fixed it (as it did for camera.main
+    on Dec 2). Restarts at most once an hour; skipped during camera privacy.'
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.bedroom_camera_fps
+    above: 30
+    for:
+      minutes: 10
+    id: kitchen
+  - trigger: numeric_state
+    entity_id: sensor.main_camera_fps
+    above: 30
+    for:
+      minutes: 10
+    id: living_room
+  conditions:
+  - condition: state
+    entity_id: input_boolean.camera_privacy
+    state: 'off'
+  actions:
+  - action: notify.mobile_app_matthews_iphone
+    data:
+      title: Camera feed froze
+      message: '{{ ''Kitchen'' if trigger.id == ''kitchen'' else ''Living room'' }}
+        feed in Frigate is stuck ({{ trigger.to_state.state }} fps, normal is 3).
+        Restarting Frigate.'
+      data:
+        tag: frigate_feed_frozen
+  - action: hassio.app_restart
+    data:
+      app: ccab4aaf_frigate-fa
+  - alias: 'Cooldown: at most one restart an hour'
+    delay:
+      hours: 1
+  mode: single
+  max_exceeded: silent
