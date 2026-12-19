@@ -4233,11 +4233,11 @@
   description: Created 2026-12-19. Turns Guest Mode on when a device with a private
     (randomized) MAC that is not in input_text.household_private_macs has been on
     the main LAN for 5 min (sensor.guest_wifi_devices, a ping/ARP scan every 2 min
-    from /config/scripts/lan_scan.sh). Turns it off after 30 min with no such device.
-    The notification's 'Not a guest' button adds the devices to the allowlist and
-    undoes guest mode (and camera privacy, if guest mode was what turned it on). Guest
-    mode turned on by hand is only turned off here if a Wi-Fi guest was seen and then
-    left.
+    from /config/scripts/lan_scan.sh). Turns it off after 30 min with no such device,
+    and turns Camera Privacy off with it. The notification's 'Not a guest' button
+    adds the devices to the allowlist and undoes guest mode (and camera privacy, if
+    guest mode was what turned it on). Guest mode turned on by hand is only turned
+    off here if a Wi-Fi guest was seen and then left.
   triggers:
   - trigger: numeric_state
     entity_id: sensor.guest_wifi_devices
@@ -4309,11 +4309,16 @@
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.guest_mode
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.camera_privacy
+        note: 'Added 2026-12-19: auto guest mode ending also ends camera privacy (cameras
+          return to their home view, Frigate back on).'
       - action: notify.mobile_app_matthews_iphone
         data:
           title: Guest mode off
-          message: No guest devices on the Wi-Fi for 30 min. Camera privacy stays
-            on until you turn it off.
+          message: No guest devices on the Wi-Fi for 30 min. Camera privacy is off
+            and the cameras are back.
           data:
             tag: guest_wifi
     - conditions:
