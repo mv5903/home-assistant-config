@@ -1007,6 +1007,13 @@
         data:
           value: '{% if trigger.json.request is defined and trigger.json.request.request_id
             is defined %}{{ trigger.json.request.request_id }}{% endif %}'
+      - alias: Remember which title was requested so only its Grab starts the Live
+          Activity
+        action: input_text.set_value
+        target:
+          entity_id: input_text.arr_request_tmdb_id
+        data:
+          value: '{{ trigger.json.media.tmdbId | default('''', true) }}'
       - action: input_text.set_value
         target:
           entity_id: input_text.arr_download_id
@@ -1559,7 +1566,10 @@
   description: Receives Grab and Import webhooks from Radarr and Sonarr. Grab starts
     the Downloading phase of the media_download Live Activity and stores the downloadId
     (torrent hash) so the progress automation can match it in the *arr queue. Import
-    finishes the activity with a checkmark and clears it after 5 minutes.
+    finishes the activity with a checkmark and clears it after 5 minutes. Only grabs
+    whose TMDB id matches the pending Jellyseerr request (input_text.arr_request_tmdb_id)
+    start the activity, and only the import of the tracked downloadId finishes it,
+    so automatic RSS/monitored grabs never show.
   triggers:
   - allowed_methods:
     - POST
@@ -1572,6 +1582,12 @@
       conditions:
       - condition: template
         value_template: '{{ event_type == ''Grab'' }}'
+      - alias: Only grabs for the title requested in Jellyseerr (skips RSS/monitored/upgrade
+          grabs)
+        condition: template
+        value_template: '{% set wanted = states(''input_text.arr_request_tmdb_id'')
+          %}{{ wanted not in ['''', ''unknown'', ''unavailable''] and (grabbed_tmdb
+          | string) == wanted }}'
       sequence:
       - action: input_text.set_value
         data:
@@ -1618,6 +1634,10 @@
       - condition: template
         value_template: '{{ event_type in [''Download'', ''DownloadFolderImported'']
           }}'
+      - alias: Only the import of the download this Live Activity is tracking
+        condition: template
+        value_template: '{{ (trigger.json.downloadId | default('''', true)) != ''''
+          and trigger.json.downloadId == states(''input_text.arr_download_id'') }}'
       sequence:
       - action: input_text.set_value
         data:
@@ -1664,6 +1684,11 @@
         data:
           value: ''
         target:
+          entity_id: input_text.arr_request_tmdb_id
+      - action: input_text.set_value
+        data:
+          value: ''
+        target:
           entity_id: input_text.arr_last_sizeleft
       - action: input_number.set_value
         data:
@@ -1678,6 +1703,10 @@
       is defined %}{{ trigger.json.movie.title }}{% elif trigger.json.series is defined
       and trigger.json.series.title is defined %}{{ trigger.json.series.title }}{%
       else %}{{ states(''input_text.arr_media_title'') }}{% endif %}'
+    grabbed_tmdb: '{% if trigger.json.movie is defined and trigger.json.movie and
+      trigger.json.movie.tmdbId is defined %}{{ trigger.json.movie.tmdbId }}{% elif
+      trigger.json.series is defined and trigger.json.series and trigger.json.series.tmdbId
+      is defined %}{{ trigger.json.series.tmdbId }}{% endif %}'
 - id: '1788130249467'
   alias: 'Live Activity: Download Progress'
   description: 'Pushes progress updates to the media_download Live Activity. Matches
@@ -1954,6 +1983,11 @@
       - action: input_text.set_value
         target:
           entity_id: input_text.arr_request_id
+        data:
+          value: ''
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.arr_request_tmdb_id
         data:
           value: ''
       - action: input_text.set_value
