@@ -1019,6 +1019,11 @@
           entity_id: input_text.arr_download_id
         data:
           value: ''
+      - alias: New request - show the Live Activity again even if the last one was
+          cleared
+        action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.arr_activity_cleared
       - action: notify.mobile_app_matthews_iphone
         data:
           title: '{{ la_title }}'
@@ -1052,7 +1057,8 @@
           message: No release found yet - still retrying in the background
           data:
             tag: media_download
-            live_update: true
+            live_update: '{{ is_state(''input_boolean.arr_activity_cleared'', ''off'')
+              }}'
             critical_text: Not found
             notification_icon: mdi:magnify-close
             notification_icon_color: '#F59E0B'
@@ -1614,21 +1620,27 @@
           datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
         target:
           entity_id: input_datetime.arr_progress_at
-      - action: notify.mobile_app_matthews_iphone
-        data:
+      - alias: Push only if the activity was not cleared
+        if:
+        - condition: state
+          entity_id: input_boolean.arr_activity_cleared
+          state: 'off'
+        then:
+        - action: notify.mobile_app_matthews_iphone
           data:
-            background_color: '#0B1120'
-            critical_text: 0%
-            live_update: true
-            notification_icon: mdi:download
-            notification_icon_color: '#3B82F6'
-            progress: 0
-            progress_bar_color: '#3B82F6'
-            progress_max: 100
-            tag: media_download
-          message: '{{ (trigger.json.release.size | default(0) | float(0) / 1073741824)
-            | round(2) }} GB'
-          title: '{{ media_title }}'
+            data:
+              background_color: '#0B1120'
+              critical_text: 0%
+              live_update: true
+              notification_icon: mdi:download
+              notification_icon_color: '#3B82F6'
+              progress: 0
+              progress_bar_color: '#3B82F6'
+              progress_max: 100
+              tag: media_download
+            message: '{{ (trigger.json.release.size | default(0) | float(0) / 1073741824)
+              | round(2) }} GB'
+            title: '{{ media_title }}'
     - alias: Import -> Done
       conditions:
       - condition: template
@@ -1644,20 +1656,26 @@
           value: ''
         target:
           entity_id: input_text.arr_download_id
-      - action: notify.mobile_app_matthews_iphone
-        data:
+      - alias: Push only if the activity was not cleared
+        if:
+        - condition: state
+          entity_id: input_boolean.arr_activity_cleared
+          state: 'off'
+        then:
+        - action: notify.mobile_app_matthews_iphone
           data:
-            background_color: '#0B1120'
-            critical_text: Done
-            live_update: true
-            notification_icon: mdi:check-circle
-            notification_icon_color: '#22C55E'
-            progress: 100
-            progress_bar_color: '#22C55E'
-            progress_max: 100
-            tag: media_download
-          message: Downloaded and added to your library
-          title: '{{ media_title }}'
+            data:
+              background_color: '#0B1120'
+              critical_text: Done
+              live_update: true
+              notification_icon: mdi:check-circle
+              notification_icon_color: '#22C55E'
+              progress: 100
+              progress_bar_color: '#22C55E'
+              progress_max: 100
+              tag: media_download
+            message: Downloaded and added to your library
+            title: '{{ media_title }}'
       - delay: 00:05:00
       - action: notify.mobile_app_matthews_iphone
         data:
@@ -1716,7 +1734,9 @@
     with silent: true so iOS updates the activity in place without re-presenting the
     banner; the stall push is deliberately NOT silent because it needs attention.
     mode: restart with a leading delay collapses a burst of queue refreshes into one
-    push.'
+    push. Once the activity is cleared on the phone (input_boolean.arr_activity_cleared),
+    progress is still tracked but no longer pushed; the final stalled alert then arrives
+    as a normal notification.'
   triggers:
   - entity_id:
     - sensor.radarr_queue
@@ -1728,6 +1748,13 @@
       ''unavailable''] }}'
   actions:
   - delay: 00:00:10
+  - alias: Check whether the activity is still on the phone
+    action: homeassistant.update_entity
+    data:
+      entity_id:
+      - binary_sensor.download_live_activity_active
+    continue_on_error: true
+  - delay: 00:00:01
   - variables:
       dlid: '{{ states(''input_text.arr_download_id'') }}'
       r_matches: '{{ (state_attr(''sensor.radarr_queue'',''records'') or []) | selectattr(''downloadId'',''defined'')
@@ -1782,25 +1809,31 @@
           entity_id: input_datetime.arr_progress_at
         data:
           datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
-      - action: notify.mobile_app_matthews_iphone
-        data:
-          title: '{{ states(''input_text.arr_media_title'') }}'
-          message: '{{ gb }} GB{% if qual %} · {{ qual }}{% endif %}{% if speed !=
-            ''--'' %} · {{ speed }}{% endif %}{% if eta != ''--'' %} · {{ eta }} left{%
-            endif %}'
+      - alias: Push only if the activity was not cleared
+        if:
+        - condition: state
+          entity_id: input_boolean.arr_activity_cleared
+          state: 'off'
+        then:
+        - action: notify.mobile_app_matthews_iphone
           data:
-            tag: media_download
-            live_update: true
-            silent: true
-            alert_once: true
-            progress: '{{ pct }}'
-            progress_max: 100
-            progress_bar_color: '#3B82F6'
-            notification_icon: mdi:download
-            notification_icon_color: '#3B82F6'
-            background_color: '#0B1120'
-            push:
-              interruption-level: passive
+            title: '{{ states(''input_text.arr_media_title'') }}'
+            message: '{{ gb }} GB{% if qual %} · {{ qual }}{% endif %}{% if speed
+              != ''--'' %} · {{ speed }}{% endif %}{% if eta != ''--'' %} · {{ eta
+              }} left{% endif %}'
+            data:
+              tag: media_download
+              live_update: true
+              silent: true
+              alert_once: true
+              progress: '{{ pct }}'
+              progress_max: 100
+              progress_bar_color: '#3B82F6'
+              notification_icon: mdi:download
+              notification_icon_color: '#3B82F6'
+              background_color: '#0B1120'
+              push:
+                interruption-level: passive
     - alias: No movement for 5 min while actively downloading
       conditions:
       - condition: template
@@ -1814,19 +1847,24 @@
             value_template: '{{ states(''input_number.arr_stall_retries'') | int(0)
               < 3 }}'
           sequence:
-          - action: notify.mobile_app_matthews_iphone
-            data:
-              title: '{{ states(''input_text.arr_media_title'') }}'
-              message: Stalled at {{ pct }}% - trying another release
+          - if:
+            - condition: state
+              entity_id: input_boolean.arr_activity_cleared
+              state: 'off'
+            then:
+            - action: notify.mobile_app_matthews_iphone
               data:
-                tag: media_download
-                live_update: true
-                progress: '{{ pct }}'
-                progress_max: 100
-                progress_bar_color: '#F59E0B'
-                notification_icon: mdi:alert-circle
-                notification_icon_color: '#F59E0B'
-                background_color: '#0B1120'
+                title: '{{ states(''input_text.arr_media_title'') }}'
+                message: Stalled at {{ pct }}% - trying another release
+                data:
+                  tag: media_download
+                  live_update: true
+                  progress: '{{ pct }}'
+                  progress_max: 100
+                  progress_bar_color: '#F59E0B'
+                  notification_icon: mdi:alert-circle
+                  notification_icon_color: '#F59E0B'
+                  background_color: '#0B1120'
           - choose:
             - conditions:
               - condition: template
@@ -1861,21 +1899,26 @@
             data:
               datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
           - delay: 00:00:03
-          - action: notify.mobile_app_matthews_iphone
-            data:
-              title: '{{ states(''input_text.arr_media_title'') }}'
-              message: Searching again
+          - if:
+            - condition: state
+              entity_id: input_boolean.arr_activity_cleared
+              state: 'off'
+            then:
+            - action: notify.mobile_app_matthews_iphone
               data:
-                tag: media_download
-                live_update: true
-                silent: true
-                alert_once: true
-                chronometer: true
-                when: '{{ now().timestamp() | int }}'
-                when_relative: false
-                notification_icon: mdi:movie-open
-                notification_icon_color: '#A78BFA'
-                background_color: '#0B1120'
+                title: '{{ states(''input_text.arr_media_title'') }}'
+                message: Searching again
+                data:
+                  tag: media_download
+                  live_update: true
+                  silent: true
+                  alert_once: true
+                  chronometer: true
+                  when: '{{ now().timestamp() | int }}'
+                  when_relative: false
+                  notification_icon: mdi:movie-open
+                  notification_icon_color: '#A78BFA'
+                  background_color: '#0B1120'
         default:
         - alias: Retry cap hit - stop churning through releases and ask
           action: notify.mobile_app_matthews_iphone
@@ -1884,7 +1927,8 @@
             message: Stalled after 3 tries - no working release found
             data:
               tag: media_download
-              live_update: true
+              live_update: '{{ is_state(''input_boolean.arr_activity_cleared'', ''off'')
+                }}'
               progress: '{{ pct }}'
               progress_max: 100
               progress_bar_color: '#F59E0B'
@@ -1930,6 +1974,10 @@
           request_id: '{{ states(''input_text.arr_request_id'') }}'
       - variables:
           la_title: '{{ states(''input_text.arr_media_title'') }}'
+      - alias: Asked to search again - show the Live Activity again
+        action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.arr_activity_cleared
       - action: notify.mobile_app_matthews_iphone
         data:
           title: '{{ la_title }}'
@@ -1961,7 +2009,8 @@
           message: Still no release found
           data:
             tag: media_download
-            live_update: true
+            live_update: '{{ is_state(''input_boolean.arr_activity_cleared'', ''off'')
+              }}'
             critical_text: Not found
             notification_icon: mdi:magnify-close
             notification_icon_color: '#F59E0B'
@@ -4431,3 +4480,20 @@
       hours: 1
   mode: single
   max_exceeded: silent
+- id: '1797959995636'
+  alias: 'Live Activity: Remember Cleared Download'
+  description: When the media_download Live Activity disappears from the iPhone (cleared
+    by hand, or ended by iOS after about 8 hours), remember it so the download automations
+    stop re-creating it. A new Seerr request, or tapping Search again, resets the
+    flag. The sensor comes from packages/arr_live_activity.yaml.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.download_live_activity_active
+    from: 'on'
+    to: 'off'
+  conditions: []
+  actions:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.arr_activity_cleared
+  mode: single
