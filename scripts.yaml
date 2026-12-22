@@ -761,9 +761,11 @@ wled_vibes_cozy:
   mode: single
 vacuum_live_activity:
   alias: Vacuum Live Activity
-  description: Keeps the vacuum_kitchen_live Live Activity updated while the vacuum
+  description: 'Keeps the vacuum_kitchen_live Live Activity updated while the vacuum
     runs, then ends it. Runs detached (script.turn_on) so editing the calling automation
-    doesn't kill it mid-clean. Updates are silent so iOS refreshes in place.
+    doesn''t kill it mid-clean. Updates are silent so iOS refreshes in place. Stopped
+    early by automation Live Activity: Stop Cleared Vacuum when the activity is cleared
+    on the phone.'
   fields:
     title:
       default: Vacuum
@@ -776,6 +778,16 @@ vacuum_live_activity:
   - alias: Update while running
     repeat:
       sequence:
+      - alias: Check whether the activity is still on the phone
+        note: 'If it was cleared, the automation Live Activity: Stop Cleared Vacuum
+          ends this script during the 1 s delay.'
+        action: homeassistant.update_entity
+        data:
+          entity_id:
+          - binary_sensor.vacuum_live_activity_active
+        continue_on_error: true
+      - delay:
+          seconds: 1
       - variables:
           area: '{{ states(''sensor.vaccum_cleaned_area'') | float(0) | round(0) |
             int }}'

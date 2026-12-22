@@ -1839,6 +1839,11 @@
       - condition: template
         value_template: '{{ stalled_secs > 300 and (q.sizeleft | float(0)) > 0 and
           (q.status | default('''')) == ''downloading'' }}'
+      - alias: 'Never blocklist this one: I (Almost) Got Away With It complete series,
+          only one seeder (2026-12-22)'
+        condition: template
+        value_template: '{{ dlid | upper != ''FA55324B6247CD0E091A720B86C166B088F01509''
+          }}'
       sequence:
       - choose:
         - alias: Under the retry cap - blocklist this release and try another
@@ -4496,4 +4501,20 @@
   - action: input_boolean.turn_on
     target:
       entity_id: input_boolean.arr_activity_cleared
+  mode: single
+- id: '1797960243212'
+  alias: 'Live Activity: Stop Cleared Vacuum'
+  description: When the vacuum Live Activity disappears from the iPhone, stop the
+    script that keeps re-sending it. The vacuum keeps cleaning; the next clean shows
+    a new activity. The sensor comes from packages/arr_live_activity.yaml.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.vacuum_live_activity_active
+    from: 'on'
+    to: 'off'
+  conditions: []
+  actions:
+  - action: script.turn_off
+    target:
+      entity_id: script.vacuum_live_activity
   mode: single
