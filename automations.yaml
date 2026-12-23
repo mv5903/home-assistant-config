@@ -1539,22 +1539,6 @@
     target:
       entity_id: input_boolean.nintendo_toy_processing
   mode: single
-- id: climate_sleep_fan_keep_alive
-  alias: 'Climate: Sleep Fan Keep Alive'
-  description: Turns the Ecobee fan on (via switch.apartment_fan) when sleep focus
-    starts. Ecobee holds the fan mode until changed, so no re-send loop is needed
-    (the old 14-min loop was a workaround for the Nest's 15-min fan timer).
-  triggers:
-  - entity_id:
-    - input_boolean.iphone_sleep_focus_mode
-    to: 'on'
-    trigger: state
-  conditions: []
-  actions:
-  - action: switch.turn_on
-    target:
-      entity_id: switch.apartment_fan
-  mode: single
 - id: '1781673379940'
   alias: 'Maint: Restart Home Assistant'
   description: ''
@@ -4533,3 +4517,64 @@
   actions:
   - action: shell_command.camera_stills
   mode: single
+- id: climate_sleep_fan_keep_alive
+  alias: 'Climate: Sleep Fan Keep Alive'
+  description: 'Keeps the Ecobee fan on (switch.apartment_fan) for the whole sleep
+    focus. The Ecobee does NOT reliably hold fan=on: logbook 2026-11-23..12-23 showed
+    it reverting to auto on its own 13 nights, usually 5-60 min after Sleep Mode set
+    it. So: turn on at sleep start, and re-arm whenever it has been off for 1 min
+    while sleep focus is on.'
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.iphone_sleep_focus_mode
+    to: 'on'
+    id: sleep_start
+  - trigger: state
+    entity_id: switch.apartment_fan
+    to: 'off'
+    for:
+      minutes: 1
+    id: fan_reverted
+  conditions:
+  - condition: state
+    entity_id: input_boolean.iphone_sleep_focus_mode
+    state: 'on'
+  - condition: state
+    entity_id: person.matt
+    state: home
+  actions:
+  - action: switch.turn_on
+    target:
+      entity_id: switch.apartment_fan
+  mode: single
+- id: climate_honeywell_fan_follows_sleep
+  alias: 'Climate: Honeywell Fan Follows Sleep'
+  description: 'Toggles the Honeywell IR fan (Power) when sleep focus starts and ends.
+    IR is a blind toggle with no state feedback; this assumes the fan is off during
+    the day, so sleep start = on, sleep end = off. From logbook 2026-11-23..12-23:
+    13 manual power presses at bedtime and 5 in the morning, each within ~0-50 min
+    of the focus change. Mode is queued so a quick focus on/off pair sends two toggles
+    and the fan ends up where it started.'
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.iphone_sleep_focus_mode
+    to: 'on'
+    not_from:
+    - unavailable
+    - unknown
+    id: sleep_start
+  - trigger: state
+    entity_id: input_boolean.iphone_sleep_focus_mode
+    to: 'off'
+    not_from:
+    - unavailable
+    - unknown
+    id: sleep_end
+  conditions:
+  - condition: state
+    entity_id: person.matt
+    state: home
+  actions:
+  - action: script.honeywell_fan_power_on_off
+  mode: queued
+  max: 4
