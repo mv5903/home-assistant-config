@@ -152,6 +152,7 @@ google_assistant:
 
 shell_command:
   git_push_config: "bash /config/git_push.sh"
+  camera_stills: "bash /config/camera_stills.sh"
 
 rest_command:
   jellyseerr_retry_request:

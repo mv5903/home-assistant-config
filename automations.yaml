@@ -4518,3 +4518,18 @@
     target:
       entity_id: script.vacuum_live_activity
   mode: single
+- id: '1798047490393'
+  alias: 'Cameras: Save Hourly Stills'
+  description: Created 2026-12-23. Saves one full-resolution photo per camera every
+    hour to the NAS (Media > frigate > stills), kept forever, to look back at things
+    like plants. Skipped during camera privacy.
+  triggers:
+  - trigger: time_pattern
+    minutes: '0'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.camera_privacy
+    state: 'off'
+  actions:
+  - action: shell_command.camera_stills
+  mode: single
