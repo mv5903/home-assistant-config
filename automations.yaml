@@ -4683,6 +4683,9 @@
         value_template: '{{ ((state_attr(''cover.zemismart_roller_shade_driver'',
           ''current_position'') | int(-100)) - (states(''input_number.shade_desk_glare_position'')
           | int(50))) | abs <= 3 }}'
+      - condition: state
+        entity_id: input_boolean.iphone_sleep_focus_mode
+        state: 'off'
       sequence:
       - action: cover.open_cover
         target:
