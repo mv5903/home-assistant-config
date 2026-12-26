@@ -4578,3 +4578,113 @@
   - action: script.honeywell_fan_power_on_off
   mode: queued
   max: 4
+- id: '1798306114162'
+  alias: 'Shade: Sleep and Wake'
+  description: Closes the roller shade when the iPhone is charging with Sleep Focus
+    on (either order). Opens it when Sleep Focus turns off, along with the wake-up
+    lights; if there is already sun glare at the desk it opens only to the desk glare
+    position. Does not open in Guest Mode, because the wake-up lights stay off then
+    too.
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.iphone_charging
+    to: 'on'
+    id: bedtime
+  - trigger: state
+    entity_id: input_boolean.iphone_sleep_focus_mode
+    to: 'on'
+    id: bedtime
+  - trigger: state
+    entity_id: input_boolean.iphone_sleep_focus_mode
+    from: 'on'
+    to: 'off'
+    id: wake
+  conditions: []
+  actions:
+  - choose:
+    - alias: 'Bedtime: phone charging and Sleep Focus on'
+      conditions:
+      - condition: trigger
+        id: bedtime
+      - condition: state
+        entity_id: input_boolean.iphone_charging
+        state: 'on'
+      - condition: state
+        entity_id: input_boolean.iphone_sleep_focus_mode
+        state: 'on'
+      sequence:
+      - action: cover.close_cover
+        target:
+          entity_id: cover.zemismart_roller_shade_driver
+    - alias: 'Wake: Sleep Focus turned off'
+      conditions:
+      - condition: trigger
+        id: wake
+      - condition: state
+        entity_id: input_boolean.guest_mode
+        state: 'off'
+      sequence:
+      - if:
+        - condition: state
+          entity_id: binary_sensor.desk_sun_glare
+          state: 'on'
+        then:
+        - action: cover.set_cover_position
+          target:
+            entity_id: cover.zemismart_roller_shade_driver
+          data:
+            position: '{{ states(''input_number.shade_desk_glare_position'') | int(50)
+              }}'
+        else:
+        - action: cover.open_cover
+          target:
+            entity_id: cover.zemismart_roller_shade_driver
+  mode: restart
+- id: '1798306114653'
+  alias: 'Shade: Desk Sun Glare'
+  description: Lowers the roller shade to input_number.shade_desk_glare_position when
+    binary_sensor.desk_sun_glare turns on (at the desk for 1 min, sun toward the windows,
+    weather not overcast). Reopens it 15 min after that stops being true. Only lowers,
+    never raises, for glare, and only reopens if the shade is still where this automation
+    left it, so manual moves are respected until the next glare session.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.desk_sun_glare
+    to: 'on'
+    id: glare
+  - trigger: state
+    entity_id: binary_sensor.desk_sun_glare
+    from: 'on'
+    to: 'off'
+    id: clear
+  conditions: []
+  actions:
+  - choose:
+    - alias: 'Glare: lower if the shade is higher than the glare position'
+      conditions:
+      - condition: trigger
+        id: glare
+      - condition: numeric_state
+        entity_id: cover.zemismart_roller_shade_driver
+        attribute: current_position
+        above: input_number.shade_desk_glare_position
+      sequence:
+      - action: cover.set_cover_position
+        target:
+          entity_id: cover.zemismart_roller_shade_driver
+        data:
+          position: '{{ states(''input_number.shade_desk_glare_position'') | int(50)
+            }}'
+    - alias: 'Glare gone: reopen if the shade is still at the glare position'
+      conditions:
+      - condition: trigger
+        id: clear
+      - condition: template
+        value_template: '{{ ((state_attr(''cover.zemismart_roller_shade_driver'',
+          ''current_position'') | int(-100)) - (states(''input_number.shade_desk_glare_position'')
+          | int(50))) | abs <= 3 }}'
+      sequence:
+      - action: cover.open_cover
+        target:
+          entity_id: cover.zemismart_roller_shade_driver
+  mode: restart
