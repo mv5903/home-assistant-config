@@ -4641,29 +4641,40 @@
             entity_id: cover.zemismart_roller_shade_driver
   mode: restart
 - id: '1798306114653'
-  alias: 'Shade: Desk Sun Glare'
-  description: Lowers the roller shade to input_number.shade_desk_glare_position when
-    binary_sensor.desk_sun_glare turns on (at the desk for 1 min, sun toward the windows,
-    weather not overcast). Reopens it 15 min after that stops being true. Only lowers,
-    never raises, for glare, and only reopens if the shade is still where this automation
-    left it, so manual moves are respected until the next glare session.
+  alias: 'Shade: Desk Glare and Movies'
+  description: Lowers the roller shade to input_number.shade_desk_glare_position (0
+    = closed) for sun glare at the desk (binary_sensor.desk_sun_glare) or when the
+    Apple TV plays video while the sun is up (binary_sensor.apple_tv_video_playing,
+    ignores music). Reopens once neither applies; the sensors hold on for 15 min (desk)
+    and 10 min (video). Never raises the shade while Sleep Focus is on, and leaves
+    it alone if it was moved by hand.
   triggers:
   - trigger: state
     entity_id: binary_sensor.desk_sun_glare
     to: 'on'
-    id: glare
+    id: lower
   - trigger: state
-    entity_id: binary_sensor.desk_sun_glare
+    entity_id: binary_sensor.apple_tv_video_playing
+    to: 'on'
+    id: lower
+  - trigger: state
+    entity_id:
+    - binary_sensor.desk_sun_glare
+    - binary_sensor.apple_tv_video_playing
     from: 'on'
     to: 'off'
     id: clear
   conditions: []
   actions:
   - choose:
-    - alias: 'Glare: lower if the shade is higher than the glare position'
+    - alias: 'Glare or daytime video: lower if the shade is higher than the glare
+        position'
       conditions:
       - condition: trigger
-        id: glare
+        id: lower
+      - condition: state
+        entity_id: sun.sun
+        state: above_horizon
       - condition: numeric_state
         entity_id: cover.zemismart_roller_shade_driver
         attribute: current_position
@@ -4673,19 +4684,30 @@
         target:
           entity_id: cover.zemismart_roller_shade_driver
         data:
-          position: '{{ states(''input_number.shade_desk_glare_position'') | int(50)
+          position: '{{ states(''input_number.shade_desk_glare_position'') | int(0)
             }}'
-    - alias: 'Glare gone: reopen if the shade is still at the glare position'
+    - alias: 'Neither applies any more: reopen if the shade is still where this left
+        it'
       conditions:
       - condition: trigger
         id: clear
-      - condition: template
-        value_template: '{{ ((state_attr(''cover.zemismart_roller_shade_driver'',
-          ''current_position'') | int(-100)) - (states(''input_number.shade_desk_glare_position'')
-          | int(50))) | abs <= 3 }}'
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.desk_sun_glare
+          state: 'on'
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.apple_tv_video_playing
+          state: 'on'
       - condition: state
         entity_id: input_boolean.iphone_sleep_focus_mode
         state: 'off'
+      - condition: template
+        value_template: '{{ ((state_attr(''cover.zemismart_roller_shade_driver'',
+          ''current_position'') | int(-100)) - (states(''input_number.shade_desk_glare_position'')
+          | int(0))) | abs <= 3 }}'
       sequence:
       - action: cover.open_cover
         target:
