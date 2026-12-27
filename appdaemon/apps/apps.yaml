@@ -1,5 +1,7 @@
 ---
 # Each block is one running app. Saving this file reloads the apps that changed.
+# Change a setting rather than deleting its line: AppDaemon does not notice deleted lines
+# until that app reloads for another reason.
 
 # Replaces the automation "Lighting: Bathroom Presence".
 bathroom_light:
@@ -10,6 +12,7 @@ bathroom_light:
   sleep_mode: input_boolean.iphone_sleep_focus_mode
   color_paused: input_boolean.adaptive_lighting_paused
   off_delay: 30
+  dry_run: false
   paused_by:
     - input_boolean.away_mode
 
@@ -20,8 +23,8 @@ adaptive_lights:
   lights: light.lights
   every: 5
   transition: 60
+  dry_run: false
   paused_by:
     - input_boolean.away_mode
     - input_boolean.iphone_sleep_focus_mode
     - input_boolean.adaptive_lighting_paused
-  dry_run: true
