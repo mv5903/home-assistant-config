@@ -4580,11 +4580,10 @@
   max: 4
 - id: '1798306114162'
   alias: 'Shade: Sleep and Wake'
-  description: Closes the roller shade when the iPhone is charging with Sleep Focus
+  description: 'Closes the roller shade when the iPhone is charging with Sleep Focus
     on (either order). Opens it when Sleep Focus turns off, along with the wake-up
     lights; if there is already sun glare at the desk it opens only to the desk glare
-    position. Does not open in Guest Mode, because the wake-up lights stay off then
-    too.
+    position. Does nothing in Guest Mode: it neither closes nor opens the shade.'
   triggers:
   - trigger: state
     entity_id: input_boolean.iphone_charging
@@ -4612,6 +4611,9 @@
       - condition: state
         entity_id: input_boolean.iphone_sleep_focus_mode
         state: 'on'
+      - condition: state
+        entity_id: input_boolean.guest_mode
+        state: 'off'
       sequence:
       - action: cover.close_cover
         target:
@@ -4647,7 +4649,7 @@
     Apple TV plays video while the sun is up (binary_sensor.apple_tv_video_playing,
     ignores music). Reopens once neither applies; the sensors hold on for 15 min (desk)
     and 10 min (video). Never raises the shade while Sleep Focus is on, and leaves
-    it alone if it was moved by hand.
+    it alone if it was moved by hand. Does not lower the shade in Guest Mode.
   triggers:
   - trigger: state
     entity_id: binary_sensor.desk_sun_glare
@@ -4679,6 +4681,9 @@
         entity_id: cover.zemismart_roller_shade_driver
         attribute: current_position
         above: input_number.shade_desk_glare_position
+      - condition: state
+        entity_id: input_boolean.guest_mode
+        state: 'off'
       sequence:
       - action: cover.set_cover_position
         target:
