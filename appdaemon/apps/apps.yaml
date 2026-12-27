@@ -1,0 +1,27 @@
+---
+# Each block is one running app. Saving this file reloads the apps that changed.
+
+# Replaces the automation "Lighting: Bathroom Presence".
+bathroom_light:
+  module: presence_light
+  class: PresenceLight
+  presence: binary_sensor.bathroom_presence_presence
+  light: light.bathroom_light_strip
+  sleep_mode: input_boolean.iphone_sleep_focus_mode
+  color_paused: input_boolean.adaptive_lighting_paused
+  off_delay: 30
+  paused_by:
+    - input_boolean.away_mode
+
+# Replaces the automation "Lighting: Adaptive Sun Schedule".
+adaptive_lights:
+  module: adaptive_lights
+  class: AdaptiveLights
+  lights: light.lights
+  every: 5
+  transition: 60
+  paused_by:
+    - input_boolean.away_mode
+    - input_boolean.iphone_sleep_focus_mode
+    - input_boolean.adaptive_lighting_paused
+  dry_run: true
