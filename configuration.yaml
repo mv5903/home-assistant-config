@@ -271,7 +271,13 @@ recorder:
     entities:
       - sensor.radarr_queue
       - sensor.sonarr_queue
+      - automation.kiosk_fast_poll_ambient_light  # fires every 3 s
     entity_globs:
       - sensor.path_grove_st_*_schedule
+      # Per-gate radar debug values, ~75% of all DB writes (2026-12-27)
+      - sensor.esphome_web_cb9878_g?_move_energy
+      - sensor.esphome_web_cb9878_g?_still_energy
+      - sensor.bathroom_presence_g?_move_energy
+      - sensor.bathroom_presence_g?_still_energy
 
 input_text: !include input_text.yaml
