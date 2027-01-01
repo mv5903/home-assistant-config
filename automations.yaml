@@ -3860,7 +3860,8 @@
     of the bedroom mmWave sensor (binary_sensor.matt_at_desk) for the off delay, and
     back on when someone returns. Skipped entirely while Guest Mode is on (monitors
     are toggled manually then). The off delay is 5 s for testing; the target is 3
-    min.
+    min. Nothing is turned off while the living room TV is plugged into the PC (binary_sensor.matt_pc_tv_connected,
+    from ha-screen on MATT-PC).
   triggers:
   - id: left_desk
     options:
@@ -3890,6 +3891,11 @@
       - condition: state
         entity_id: switch.matt_pc_monitors
         state: 'on'
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.matt_pc_tv_connected
+          state: 'on'
       sequence:
       - action: switch.turn_off
         target:
