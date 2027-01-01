@@ -877,3 +877,72 @@ living_room_tv_power:
       - action: remote.turn_on
         target:
           entity_id: remote.living_room_tv
+wake_pc_linux:
+  alias: 'Wake PC: Linux'
+  description: Wake MATT-PC into Linux (its default). Does nothing if the PC is already
+    on. Clears any pending Windows request first.
+  icon: mdi:penguin
+  mode: single
+  sequence:
+  - action: homeassistant.update_entity
+    data:
+      entity_id:
+      - binary_sensor.matt_pc_online
+    continue_on_error: true
+  - if:
+    - condition: state
+      entity_id: binary_sensor.matt_pc_online
+      state: 'on'
+    then:
+    - stop: PC is already on
+  - action: mqtt.publish
+    data:
+      topic: matt-pc/boot-target
+      payload: ''
+      retain: true
+      qos: '1'
+  - repeat:
+      count: 3
+      sequence:
+      - action: wake_on_lan.send_magic_packet
+        data:
+          mac: d8:bb:c1:8b:8b:6f
+          broadcast_address: 10.10.0.255
+      - delay:
+          seconds: 1
+wake_pc_windows:
+  alias: 'Wake PC: Windows'
+  description: Wake MATT-PC into Windows. Leaves a 5 minute request on MQTT, then
+    wakes the PC. Linux boots first, its boot-target.service reads and clears the
+    request and reboots into Windows. Does nothing if the PC is already on.
+  icon: mdi:microsoft-windows
+  mode: single
+  sequence:
+  - action: homeassistant.update_entity
+    data:
+      entity_id:
+      - binary_sensor.matt_pc_online
+    continue_on_error: true
+  - if:
+    - condition: state
+      entity_id: binary_sensor.matt_pc_online
+      state: 'on'
+    then:
+    - stop: PC is already on
+  - action: mqtt.publish
+    data:
+      topic: matt-pc/boot-target
+      payload: windows
+      retain: true
+      qos: '1'
+      message_expiry_interval:
+        minutes: 5
+  - repeat:
+      count: 3
+      sequence:
+      - action: wake_on_lan.send_magic_packet
+        data:
+          mac: d8:bb:c1:8b:8b:6f
+          broadcast_address: 10.10.0.255
+      - delay:
+          seconds: 1
