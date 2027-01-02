@@ -4724,3 +4724,60 @@
         target:
           entity_id: cover.zemismart_roller_shade_driver
   mode: restart
+- id: '1798901031521'
+  alias: Laundry waiting - Shoerack Light
+  description: 'Washer done: Shoerack Light turns blue. Dryer done: orange. Clears
+    when a machine starts a new cycle (laundry was moved) or when the light is turned
+    off by hand.'
+  triggers:
+  - entity_id: sensor.washer_current_status
+    id: washer_done
+    to: end
+    trigger: state
+  - entity_id: sensor.dryer_current_status
+    id: dryer_done
+    to: end
+    trigger: state
+  - entity_id:
+    - sensor.washer_current_status
+    - sensor.dryer_current_status
+    id: started
+    to: running
+    trigger: state
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: washer_done
+      sequence:
+      - action: light.turn_on
+        data:
+          brightness_pct: 100
+          rgb_color:
+          - 0
+          - 90
+          - 255
+        target:
+          entity_id: light.shoerack_light
+    - conditions:
+      - condition: trigger
+        id: dryer_done
+      sequence:
+      - action: light.turn_on
+        data:
+          brightness_pct: 100
+          rgb_color:
+          - 255
+          - 110
+          - 0
+        target:
+          entity_id: light.shoerack_light
+    - conditions:
+      - condition: trigger
+        id: started
+      sequence:
+      - action: light.turn_off
+        target:
+          entity_id: light.shoerack_light
+  mode: queued
